@@ -1,0 +1,46 @@
+@startuml
+actor "种植户" as Farmer
+participant "拍照界面" as UI
+participant "识别控制器" as Controller
+participant "YOLO模型" as Model
+participant "本地规则库" as RuleDB
+participant "SQLite数据库" as LocalDB
+participant "云端API" as Cloud
+
+Farmer -> UI: 点击拍照
+UI -> UI: 调用相机
+UI -> Controller: 传入图片
+
+Controller -> Model: 调用推理
+activate Model
+Model --> Controller: 返回(种类,置信度,坐标)
+deactivate Model
+
+alt 置信度 < 85%
+  Controller --> UI: 返回结果+低置信度标记
+  UI -> Farmer: 显示"建议人工复核"+联系农技员按钮
+else 识别为天敌
+  Controller --> UI: 返回结果+天敌标记
+  UI -> Farmer: 显示天敌保护警告
+else 正常识别
+  Controller -> RuleDB: 查询防治建议
+  activate RuleDB
+  RuleDB --> Controller: 返回(危害等级,防治建议)
+  deactivate RuleDB
+  
+  Controller -> LocalDB: 存储识别记录
+  activate LocalDB
+  LocalDB --> Controller: 存储成功
+  deactivate LocalDB
+  
+  Controller --> UI: 返回完整结果
+  UI -> Farmer: 展示识别结果+防治建议
+end
+
+alt 网络可用
+  Controller -> Cloud: 异步同步历史记录
+  activate Cloud
+  Cloud --> Controller: 同步完成
+  deactivate Cloud
+end
+@enduml

@@ -1,0 +1,47 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+
+actor "种植户" as Farmer
+actor "农技员" as Expert
+actor "系统管理员" as Admin
+
+rectangle "农田害虫实时识别与预警系统" {
+  
+  usecase "拍照识别害虫" as UC01
+  usecase "查看防治建议" as UC02
+  usecase "接收预警消息" as UC03
+  usecase "管理历史记录" as UC04
+  usecase "一键联系农技员" as UC05
+  usecase "本地预警触发" as UC06
+  
+  usecase "接收复核请求" as UC07
+  usecase "查看虫情统计" as UC08
+  usecase "更新知识库" as UC09
+  
+  usecase "管理用户" as UC10
+  usecase "发布区域预警" as UC11
+  usecase "管理模型版本" as UC12
+  
+  Farmer --> UC01
+  Farmer --> UC02
+  Farmer --> UC03
+  Farmer --> UC04
+  Farmer --> UC05
+  
+  UC02 <|-- UC01 : <<extend>>
+  UC04 <|-- UC01 : <<extend>>
+  UC06 <|-- UC01 : <<extend>>
+  
+  Expert --> UC07
+  Expert --> UC08
+  Expert --> UC09
+  
+  UC07 <|-- UC05 : <<extend>>
+  UC08 <.. UC07 : <<include>>
+  
+  Admin --> UC10
+  Admin --> UC11
+  Admin --> UC12
+}
+@enduml

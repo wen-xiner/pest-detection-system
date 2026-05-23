@@ -1,0 +1,38 @@
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# YOLO 缓存
+*.cache
+*.cache.gz
+
+# 本地数据库
+pest_history.db
+
+# IDE / 工具
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# 环境变量
+.env
+.env.local
+
+# IP102 原始数据集（过大，通过 classes.txt + train/val/test.txt 索引即可还原）
+ip102/ip102_v1.1/images/
+
+# 个人工作数据
+data/project_data.xlsx
+
+# pest_14classes 数据集图片（过大，不推送）
+pest_14classes/train/
+pest_14classes/val/

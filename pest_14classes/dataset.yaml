@@ -1,0 +1,6 @@
+# YOLOv8 Classification Dataset — 14 pest classes from IP102
+path: E:/pest-detection-system/pest_14classes
+train: train
+val: val
+nc: 14
+names: ['brown plant hopper', 'rice leaf roller', 'asiatic rice borer', 'yellow rice borer', 'Locustoidea', 'grain spreader thrips', 'rice water weevil', 'Phyllocnistis citrella Stainton', 'Panonchus citri McGregor', 'Icerya purchasi Maskell', 'Toxoptera citricidus', 'Papilio xuthus', 'Deporaus marginatus Pascoe', 'Prodenia litura']

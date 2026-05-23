@@ -1,0 +1,18 @@
+,precision,recall,f1-score,support
+Deporaus marginatus Pascoe,0.6452,0.9524,0.7692,21.0000
+Icerya purchasi Maskell,0.9054,0.9306,0.9178,72.0000
+Locustoidea,0.9407,0.9137,0.9270,139.0000
+Panonchus citri McGregor,0.9730,0.9474,0.9600,38.0000
+Papilio xuthus,0.9773,0.9556,0.9663,45.0000
+Phyllocnistis citrella Stainton,0.8605,0.9250,0.8916,40.0000
+Prodenia litura,0.8898,0.8077,0.8468,130.0000
+Toxoptera citricidus,0.8182,0.9474,0.8780,19.0000
+asiatic rice borer,0.6900,0.6509,0.6699,106.0000
+brown plant hopper,0.8214,0.8313,0.8263,83.0000
+grain spreader thrips,0.7500,0.8333,0.7895,18.0000
+rice leaf roller,0.9009,0.9009,0.9009,111.0000
+rice water weevil,0.7976,0.7791,0.7882,86.0000
+yellow rice borer,0.6909,0.7600,0.7238,50.0000
+accuracy,0.8466,0.8466,0.8466,0.8466
+macro avg,0.8329,0.8668,0.8468,958.0000
+weighted avg,0.8497,0.8466,0.8468,958.0000

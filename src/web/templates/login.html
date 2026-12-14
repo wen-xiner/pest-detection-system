@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}登录{% endblock %}
+
+{% block content %}
+<div class="login-page">
+  <div class="login-card">
+    <!-- Brand side -->
+    <div class="brand-side">
+      <div class="brand-icon">🌾</div>
+      <h1>害虫识别系统</h1>
+      <p>稻田晨光 · 守护每一寸稻田</p>
+    </div>
+
+    <!-- Form side -->
+    <div class="form-side">
+      <!-- Login form -->
+      <div id="login-form">
+        <h2>欢迎回来</h2>
+        <div class="form-group">
+          <label>用户名</label>
+          <input type="text" id="login-user" class="form-input" placeholder="请输入用户名" autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label>密码</label>
+          <input type="password" id="login-pass" class="form-input" placeholder="请输入密码" autocomplete="current-password">
+        </div>
+        <div id="login-msg" class="text-muted mb-8" style="min-height:20px;font-size:0.85rem"></div>
+        <button class="btn btn-primary btn-lg" style="width:100%" onclick="doLogin()">登 录</button>
+        <div class="switch-link">
+          没有账号？<a href="#" onclick="showRegister(event)">立即注册</a>
+        </div>
+      </div>
+
+      <!-- Register form -->
+      <div id="register-form" style="display:none">
+        <h2>创建账号</h2>
+        <div class="form-group">
+          <label>用户名</label>
+          <input type="text" id="reg-user" class="form-input" placeholder="2-20个字符" autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label>密码</label>
+          <input type="password" id="reg-pass" class="form-input" placeholder="至少6位密码" autocomplete="new-password">
+        </div>
+        <div class="form-group">
+          <label>确认密码</label>
+          <input type="password" id="reg-confirm" class="form-input" placeholder="请再次输入密码" autocomplete="new-password">
+        </div>
+        <div id="reg-msg" class="text-muted mb-8" style="min-height:20px;font-size:0.85rem"></div>
+        <button class="btn btn-primary btn-lg" style="width:100%" onclick="doRegister()">注 册</button>
+        <div class="switch-link">
+          已有账号？<a href="#" onclick="showLogin(event)">立即登录</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function showRegister(e) { e.preventDefault();
+  document.getElementById('login-form').style.display = 'none';
+  document.getElementById('register-form').style.display = '';
+}
+function showLogin(e) { e.preventDefault();
+  document.getElementById('register-form').style.display = 'none';
+  document.getElementById('login-form').style.display = '';
+}
+// Enter key triggers login
+document.getElementById('login-pass').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
+document.getElementById('reg-confirm').addEventListener('keydown', e => { if(e.key==='Enter') doRegister(); });
+</script>
+{% endblock %}

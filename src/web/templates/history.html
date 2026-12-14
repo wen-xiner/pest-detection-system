@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}历史分析{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page">
+  <h1>📊 历史记录与分析</h1>
+
+  <!-- Filter bar -->
+  <div class="filter-bar mt-16">
+    <label>起始日期</label>
+    <input type="date" id="dt-from">
+    <label>结束日期</label>
+    <input type="date" id="dt-to">
+    <label>害虫名称</label>
+    <select id="pest-filter">
+      <option value="">全部</option>
+    </select>
+    <button class="btn btn-primary btn-sm" onclick="loadHistory()">🔍 查询</button>
+    <button class="btn btn-sm" onclick="loadAnalysis()">📊 刷新分析</button>
+    <button class="btn btn-sm" onclick="exportCSV()">📥 导出CSV</button>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-grid" id="charts-area">
+    <div class="chart-box">
+      <h3 style="margin-bottom:8px">害虫种类占比</h3>
+      <canvas id="pie-chart"></canvas>
+    </div>
+    <div class="chart-box">
+      <h3 style="margin-bottom:8px">虫害数量排行</h3>
+      <canvas id="bar-chart"></canvas>
+    </div>
+  </div>
+
+  <!-- Text analysis -->
+  <div class="card mb-16" id="analysis-text">
+    <div class="text-muted text-center">点击「刷新分析」加载统计数据</div>
+  </div>
+
+  <!-- Action bar -->
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
+    <span id="record-count" class="text-muted" style="font-size:0.85rem;font-weight:600"></span>
+    <div style="flex:1"></div>
+    <button class="btn btn-danger btn-sm" onclick="deleteSelected()">🗑 删除选中</button>
+    <button class="btn btn-danger btn-sm" onclick="clearAll()">⚠ 清空全部</button>
+  </div>
+
+  <!-- Table -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="select-all" onchange="toggleSelectAll()"></th>
+          <th>ID</th>
+          <th>图片路径</th>
+          <th>Top-1 名称</th>
+          <th>置信度</th>
+          <th>时间</th>
+          <th>来源</th>
+        </tr>
+      </thead>
+      <tbody id="history-tbody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let _chartPie = null, _chartBar = null;
+const COLORS = ['#D4993C','#C44536','#6B8E4E','#5C4A32','#E07B39','#B87D2A','#8C7D6B',
+                '#D4A43C','#A5A0A0','#40916C','#C2892E','#B5835A','#6B8E4E','#D9A84C'];
+
+// Set default dates
+const today = new Date();
+document.getElementById('dt-to').value = today.toISOString().split('T')[0];
+const lastMonth = new Date(today); lastMonth.setMonth(lastMonth.getMonth()-1);
+document.getElementById('dt-from').value = lastMonth.toISOString().split('T')[0];
+
+// Load pest names for filter
+fetch('/api/analysis').then(r=>r.json()).then(d=>{
+  const sel = document.getElementById('pest-filter');
+  d.data.forEach(item => { const o=document.createElement('option'); o.value=item.name; o.textContent=item.name; sel.appendChild(o); });
+});
+
+async function loadHistory() {
+  const params = new URLSearchParams({
+    date_from: document.getElementById('dt-from').value,
+    date_to: document.getElementById('dt-to').value,
+    pest_name: document.getElementById('pest-filter').value,
+    limit: 500,
+  });
+  const resp = await fetch('/api/history?' + params);
+  const data = await resp.json();
+  const tbody = document.getElementById('history-tbody');
+  tbody.innerHTML = data.records.map(r => `<tr>
+    <td><input type="checkbox" class="row-check" data-id="${r.id}"></td>
+    <td>${r.id}</td>
+    <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.image_path}">${r.image_path}</td>
+    <td style="font-weight:600">${r.top1_name}</td>
+    <td>${(r.top1_conf*100).toFixed(1)}%</td>
+    <td>${r.timestamp}</td>
+    <td>${r.source}</td>
+  </tr>`).join('');
+  document.getElementById('record-count').textContent = `共 ${data.records.length} 条记录`;
+}
+
+async function loadAnalysis() {
+  const resp = await fetch('/api/analysis');
+  const data = await resp.json();
+  if (!data.data || data.data.length===0) {
+    document.getElementById('analysis-text').innerHTML='<div class="text-muted text-center">暂无识别记录</div>';
+    return;
+  }
+  renderCharts(data);
+  renderText(data);
+}
+
+function renderCharts(data) {
+  const names = data.data.map(d=>d.name), counts = data.data.map(d=>d.count);
+
+  if (_chartPie) _chartPie.destroy();
+  if (_chartBar) _chartBar.destroy();
+
+  _chartPie = new Chart(document.getElementById('pie-chart'), {
+    type: 'pie',
+    data: { labels: names, datasets: [{ data: counts, backgroundColor: COLORS.slice(0,names.length) }] },
+    options: { plugins: { legend: { position:'bottom', labels:{font:{size:10}} } } }
+  });
+
+  _chartBar = new Chart(document.getElementById('bar-chart'), {
+    type: 'bar',
+    data: { labels: names.reverse(), datasets: [{ data: counts.reverse(), backgroundColor: COLORS.slice(0,names.length).reverse() }] },
+    options: { indexAxis: 'y', plugins: { legend: { display: false } },
+               scales: { x: { title: { display: true, text: '识别次数' } } } }
+  });
+}
+
+function renderText(data) {
+  const top3 = data.data.slice(0,3);
+  const medals = ['🥇','🥈','🥉'];
+  let top3html = top3.map((d,i) => `${medals[i]} ${d.name}：${d.count}次（${d.percent}%）`).join('<br>');
+  let severity = data.kinds>=8 ? '分布较广，需全面防治' : data.total>0 && top3[0].count/data.total>0.3 ? '严重集中，建议重点关注' : '可控';
+  document.getElementById('analysis-text').innerHTML = `
+    <p><b>📋 总览</b>：共识别 <b>${data.total}</b> 次，涉及 <b>${data.kinds}</b> 种害虫。</p>
+    <p><b>⚠ 重点关注</b>：</p><p style="padding-left:16px">${top3html}</p>
+    <p><b>📝 综合评估</b>：${severity}。</p>`;
+}
+
+function toggleSelectAll() {
+  document.querySelectorAll('.row-check').forEach(cb => cb.checked = document.getElementById('select-all').checked);
+}
+
+async function deleteSelected() {
+  const ids = [...document.querySelectorAll('.row-check:checked')].map(cb => cb.dataset.id);
+  if (ids.length===0) { toast('请先选中要删除的行','error'); return; }
+  if (!confirm(`确定删除选中的 ${ids.length} 条记录吗？`)) return;
+  for (const id of ids) await fetch(`/api/history/${id}`, { method:'DELETE' });
+  toast('已删除', 'success'); loadHistory(); loadAnalysis();
+}
+
+async function clearAll() {
+  if (!confirm('确定清空全部历史记录吗？此操作不可撤销！')) return;
+  await fetch('/api/history', { method:'DELETE' });
+  toast('已清空', 'success'); loadHistory(); loadAnalysis();
+}
+
+function exportCSV() { window.open('/api/history/csv'); }
+
+// Init
+loadHistory();
+loadAnalysis();
+</script>
+{% endblock %}

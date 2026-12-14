@@ -37,35 +37,48 @@ class PestClassifier:
         self.input_zero_point = int(zero_points[0]) if zero_points else None
 
     def preprocess(self, image: Image.Image) -> np.ndarray:
-        """Resize and normalize image for model input."""
-        img = image.convert("RGB").resize((self.input_w, self.input_h))
-        arr = np.array(img, dtype=np.float32)
+        """Resize and normalize image for model input.
 
-        if self.input_dtype == np.int8 and self.input_scale is not None:
-            # Proper INT8 quantization: arr_f32 / scale + zero_point
-            # arr is [0, 255] → scale to [0, 1] → quantize
-            arr = arr / 255.0
-            arr = (arr / self.input_scale + self.input_zero_point).astype(np.int8)
-            arr = np.clip(arr, -128, 127)
-        elif self.input_dtype == np.int8:
-            # Fallback: assume standard INT8 range [-128, 127]
-            arr = arr / 255.0
-            arr = (arr * 255.0 - 128.0).astype(np.int8)
+        YOLO models expect pixel values in [0, 1] range (float32) or
+        quantized int8/uint8 values. The key distinction:
+        - float32 input: normalize [0,255] → [0,1], keep as float32
+        - int8/uint8 input: normalize → quantize using scale/zero_point
+        """
+        img = image.convert("RGB").resize((self.input_w, self.input_h))
+        # Start as float32 in [0, 255]
+        arr = np.array(img, dtype=np.float32)
+        # Always normalize to [0, 1] first
+        arr = arr / 255.0
+
+        if self.input_dtype in (np.int8, np.uint8) and self.input_scale is not None:
+            # Full-integer quantized model — manually quantize input
+            zp = self.input_zero_point
+            arr = (arr / self.input_scale + zp)
+            arr = np.clip(arr, -128, 127).astype(self.input_dtype)
+        elif self.input_dtype in (np.int8, np.uint8):
+            # Fallback: scale [0,1] → [0,255] for uint8 or [-128,127] for int8
+            if self.input_dtype == np.uint8:
+                arr = (arr * 255.0).astype(np.uint8)
+            else:
+                arr = (arr * 255.0 - 128.0).astype(np.int8)
         else:
+            # float32 model — keep as normalized [0, 1]
             arr = arr.astype(np.float32)
         return np.expand_dims(arr, axis=0)
 
     def classify(self, image: Image.Image) -> list:
-        """Run inference, return Top-3 [(name_zh, confidence), ...] sorted desc."""
+        """Run inference, return Top-3 [(name_zh, confidence), ...] sorted desc.
+
+        NOTE: YOLO-exported TFLite classification models already include a
+        softmax layer at the output.  We must NOT softmax again — double
+        softmax flattens probabilities to near-uniform (~7% per class).
+        """
         inp = self.preprocess(image)
         self.interpreter.set_tensor(self.input_details["index"], inp)
         self.interpreter.invoke()
-        logits = self.interpreter.get_tensor(self.output_details["index"])[0]
+        probs = self.interpreter.get_tensor(self.output_details["index"])[0]
 
-        # Softmax
-        exp = np.exp(logits - np.max(logits))
-        probs = exp / exp.sum()
-
+        # 模型输出已经是概率分布，直接取 Top-3
         top3_idx = np.argsort(probs)[::-1][:3]
         results = [
             (self.class_names_zh[i], float(probs[i]))

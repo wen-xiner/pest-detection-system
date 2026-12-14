@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+{% block title %}识别{% endblock %}
+
+{% block content %}
+<div class="page">
+  <!-- Mode Tabs + Threshold -->
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px">
+    <div class="mode-tabs" id="mode-tabs">
+      <button class="mode-tab active" data-mode="single">🖼 单张图片</button>
+      <button class="mode-tab" data-mode="batch">📁 批量上传</button>
+      <button class="mode-tab" data-mode="camera">📷 摄像头</button>
+      <button class="mode-tab" data-mode="video">🎬 视频文件</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span style="font-weight:600;color:var(--ink-soft);font-size:.88rem">严格度</span>
+      <div class="segmented" id="thresh-group">
+        <button data-val="0.40">宽松</button>
+        <button data-val="0.60" class="active">标准</button>
+        <button data-val="0.80">严格</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main split: preview left, results right -->
+  <div class="split-main">
+
+    <!-- LEFT: Preview area -->
+    <div>
+      <div class="preview-box" id="preview-box">
+        <div class="empty-state" id="empty-state">
+          <span class="icon">🌾</span>
+          <span>选择图片、开启摄像头或上传视频</span>
+          <span style="font-size:.8rem;display:block;margin-top:4px">支持拖拽图片到此处</span>
+        </div>
+        <!-- Hidden file inputs -->
+        <input type="file" id="single-input" accept="image/*" style="display:none">
+        <input type="file" id="batch-input" accept="image/*" multiple style="display:none">
+        <input type="file" id="video-input" accept="video/*" style="display:none">
+      </div>
+
+      <!-- Batch progress -->
+      <div id="batch-bar" style="display:none" class="mt-12">
+        <div class="progress-bar" style="height:10px"><div class="fill" id="batch-fill" style="width:0%"></div></div>
+        <div class="text-muted mt-8" style="font-size:.82rem" id="batch-status"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Controls + Results -->
+    <div>
+      <!-- Mode-specific controls -->
+      <div class="control-row" id="ctrl-single">
+        <div class="ctrl-label">📷 单张图片</div>
+        <button class="btn btn-primary" style="width:100%" onclick="document.getElementById('single-input').click()">选择图片</button>
+        <div class="text-muted" style="font-size:.78rem" id="single-path">未选择图片</div>
+        <button class="btn btn-lg btn-primary" style="width:100%" id="btn-single-go" disabled onclick="classifySingle()">🔍 开始识别</button>
+      </div>
+
+      <div class="control-row" id="ctrl-batch" style="display:none">
+        <div class="ctrl-label">📁 批量上传</div>
+        <button class="btn" style="width:100%" onclick="document.getElementById('batch-input').click()">选择图片文件</button>
+        <div class="text-muted" style="font-size:.78rem" id="batch-info">未选择文件</div>
+        <button class="btn btn-lg btn-primary" style="width:100%" id="btn-batch-go" disabled onclick="classifyBatch()">▶ 开始批量识别</button>
+      </div>
+
+      <div class="control-row" id="ctrl-camera" style="display:none">
+        <div class="ctrl-label">📷 摄像头</div>
+        <button class="btn btn-primary" style="width:100%" id="btn-cam-toggle" onclick="toggleCamera()">打开摄像头</button>
+        <div class="text-muted" style="font-size:.78rem" id="cam-status">摄像头未开启</div>
+        <button class="btn btn-lg btn-primary" style="width:100%" id="btn-cam-capture" disabled onclick="captureCamera()">📸 拍照识别</button>
+      </div>
+
+      <div class="control-row" id="ctrl-video" style="display:none">
+        <div class="ctrl-label">🎬 视频文件</div>
+        <button class="btn" style="width:100%" onclick="document.getElementById('video-input').click()">选择视频文件</button>
+        <div class="text-muted" style="font-size:.78rem" id="video-name">未选择视频</div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-primary" style="flex:1" id="btn-vid-play" disabled onclick="toggleVideo()">▶ 播放</button>
+          <button class="btn" style="flex:1" id="btn-vid-capture" disabled onclick="captureVideoFrame()">截帧识别</button>
+        </div>
+        <div class="text-muted" style="font-size:.78rem" id="vid-status"></div>
+      </div>
+
+      <!-- Results -->
+      <div class="card mt-12">
+        <h3 style="margin-bottom:10px">📋 识别结果</h3>
+        <div id="results-area">
+          <div class="text-muted text-center" style="padding:30px 0">等待识别…</div>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" style="width:100%;margin-top:8px" id="btn-advice" disabled onclick="showAdvice()">🌱 查看防治建议</button>
+
+      <a href="{{ url_for('history_page') }}" class="btn" style="width:100%;margin-top:6px">📊 历史记录与分析</a>
+    </div>
+  </div>
+</div>
+
+<!-- Advice Modal -->
+<div class="modal-overlay" id="advice-modal" style="display:none" onclick="if(event.target===this)this.style.display='none'">
+  <div class="modal">
+    <h2 id="advice-title" style="color:var(--gold-dark)"></h2>
+    <div id="advice-content"></div>
+    <button class="btn btn-primary mt-16" style="width:100%"
+      onclick="document.getElementById('advice-modal').style.display='none'">关闭</button>
+  </div>
+</div>
+
+<!-- Hidden canvas for frame capture -->
+<canvas id="capture-canvas" style="display:none"></canvas>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── State ──
+let currentMode = 'single', threshold = 0.60, lastTop1 = '';
+let singleFile = null, batchFiles = [], videoFile = null;
+let camStream = null, vidPlaying = false, vidInterval = null;
+
+// ── Mode switching ──
+document.querySelectorAll('#mode-tabs .mode-tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('#mode-tabs .mode-tab').forEach(b => b.classList.remove('active'));
+    t.classList.add('active'); currentMode = t.dataset.mode;
+    ['single','batch','camera','video'].forEach(m => {
+      document.getElementById('ctrl-'+m).style.display = m===currentMode ? '' : 'none';
+    });
+    resetPreview();
+  });
+});
+
+// ── Threshold ──
+document.querySelectorAll('#thresh-group button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#thresh-group button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active'); threshold = parseFloat(b.dataset.val);
+  });
+});
+
+// ── File inputs ──
+document.getElementById('single-input').addEventListener('change', e => {
+  if (e.target.files[0]) { singleFile = e.target.files[0]; showImagePreview(singleFile);
+    document.getElementById('single-path').textContent = '📷 '+singleFile.name;
+    document.getElementById('btn-single-go').disabled = false; }
+});
+document.getElementById('batch-input').addEventListener('change', e => {
+  batchFiles = Array.from(e.target.files);
+  document.getElementById('batch-info').textContent = `已选 ${batchFiles.length} 张图片`;
+  document.getElementById('btn-batch-go').disabled = batchFiles.length === 0;
+  if (batchFiles.length > 0) { showImagePreview(batchFiles[0]); }
+});
+document.getElementById('video-input').addEventListener('change', e => {
+  if (e.target.files[0]) { videoFile = e.target.files[0];
+    document.getElementById('video-name').textContent = '🎬 '+videoFile.name;
+    document.getElementById('btn-vid-play').disabled = false;
+    showVideoPreview(videoFile);
+  }
+});
+
+// ── Drag & Drop ──
+const pbox = document.getElementById('preview-box');
+pbox.addEventListener('dragover', e => { e.preventDefault(); pbox.style.borderColor='var(--gold)'; pbox.style.background='var(--gold-light)'; });
+pbox.addEventListener('dragleave', () => { pbox.style.borderColor=''; pbox.style.background=''; });
+pbox.addEventListener('drop', e => {
+  e.preventDefault(); pbox.style.borderColor=''; pbox.style.background='';
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  if (f.type.startsWith('image/')) {
+    currentMode = 'single'; switchModeUI('single');
+    singleFile = f; showImagePreview(f);
+    document.getElementById('single-path').textContent = '📷 '+f.name;
+    document.getElementById('btn-single-go').disabled = false;
+  } else if (f.type.startsWith('video/')) {
+    currentMode = 'video'; switchModeUI('video');
+    videoFile = f; showVideoPreview(f);
+    document.getElementById('video-name').textContent = '🎬 '+f.name;
+    document.getElementById('btn-vid-play').disabled = false;
+  }
+});
+pbox.addEventListener('click', e => {
+  if (e.target === pbox || e.target.closest('.empty-state')) {
+    if (currentMode === 'single') document.getElementById('single-input').click();
+    else if (currentMode === 'batch') document.getElementById('batch-input').click();
+    else if (currentMode === 'video') document.getElementById('video-input').click();
+  }
+});
+
+function switchModeUI(mode) {
+  document.querySelectorAll('#mode-tabs .mode-tab').forEach(b => b.classList.remove('active'));
+  document.querySelector(`#mode-tabs .mode-tab[data-mode="${mode}"]`).classList.add('active');
+  currentMode = mode;
+  ['single','batch','camera','video'].forEach(m => {
+    document.getElementById('ctrl-'+m).style.display = m===mode ? '' : 'none';
+  });
+}
+
+function resetPreview() {
+  stopCamera(); stopVideo();
+  singleFile = null; batchFiles = []; videoFile = null;
+  document.getElementById('empty-state').style.display = '';
+  const media = pbox.querySelector('img, video');
+  if (media) media.remove();
+  pbox.classList.remove('has-media');
+  document.getElementById('btn-single-go').disabled = true;
+  document.getElementById('btn-batch-go').disabled = true;
+  document.getElementById('btn-vid-play').disabled = true;
+  document.getElementById('btn-vid-capture').disabled = true;
+  document.getElementById('single-path').textContent = '未选择图片';
+  document.getElementById('batch-info').textContent = '未选择文件';
+  document.getElementById('video-name').textContent = '未选择视频';
+  document.getElementById('vid-status').textContent = '';
+  document.getElementById('batch-bar').style.display = 'none';
+}
+
+// ── Preview helpers ──
+function showImagePreview(file) {
+  document.getElementById('empty-state').style.display = 'none';
+  let img = pbox.querySelector('img');
+  if (!img) { img = document.createElement('img'); pbox.appendChild(img); }
+  // Remove video if exists
+  const vid = pbox.querySelector('video');
+  if (vid) vid.remove();
+  const reader = new FileReader();
+  reader.onload = e => { img.src = e.target.result; };
+  reader.readAsDataURL(file);
+  pbox.classList.add('has-media');
+}
+
+function showVideoPreview(file) {
+  document.getElementById('empty-state').style.display = 'none';
+  let vid = pbox.querySelector('video');
+  if (!vid) { vid = document.createElement('video'); vid.controls = true; pbox.appendChild(vid); }
+  const img = pbox.querySelector('img');
+  if (img) img.remove();
+  vid.src = URL.createObjectURL(file);
+  pbox.classList.add('has-media');
+}
+
+// ── Camera ──
+async function toggleCamera() {
+  if (camStream) { stopCamera(); return; }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    document.getElementById('empty-state').style.display = 'none';
+    let vid = pbox.querySelector('video');
+    if (!vid) { vid = document.createElement('video'); vid.autoplay = true; vid.muted = true; vid.playsInline = true; pbox.appendChild(vid); }
+    const img = pbox.querySelector('img');
+    if (img) img.remove();
+    vid.srcObject = camStream;
+    pbox.classList.add('has-media');
+    document.getElementById('btn-cam-toggle').textContent = '关闭摄像头';
+    document.getElementById('btn-cam-toggle').classList.add('btn-danger');
+    document.getElementById('btn-cam-capture').disabled = false;
+    document.getElementById('cam-status').textContent = '📹 摄像头运行中';
+    document.getElementById('cam-status').style.color = 'var(--green)';
+  } catch(e) { toast('无法访问摄像头: '+e.message, 'error'); }
+}
+
+function stopCamera() {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  document.getElementById('btn-cam-toggle').textContent = '打开摄像头';
+  document.getElementById('btn-cam-toggle').classList.remove('btn-danger');
+  document.getElementById('btn-cam-capture').disabled = true;
+  document.getElementById('cam-status').textContent = '摄像头未开启';
+  document.getElementById('cam-status').style.color = '';
+}
+
+function captureCamera() {
+  const vid = pbox.querySelector('video');
+  if (!vid || !camStream) return;
+  const canvas = document.getElementById('capture-canvas');
+  canvas.width = vid.videoWidth; canvas.height = vid.videoHeight;
+  canvas.getContext('2d').drawImage(vid, 0, 0);
+  canvas.toBlob(blob => {
+    const f = new File([blob], 'camera_capture.jpg', { type: 'image/jpeg' });
+    singleFile = f; classifySingle();
+  }, 'image/jpeg', 0.9);
+}
+
+// ── Video ──
+function toggleVideo() {
+  const vid = pbox.querySelector('video');
+  if (!vid) return;
+  if (vidPlaying) { stopVideo(); return; }
+  vid.play(); vidPlaying = true;
+  document.getElementById('btn-vid-play').textContent = '⏸ 暂停';
+  document.getElementById('btn-vid-capture').disabled = false;
+  document.getElementById('vid-status').textContent = '🎬 播放中…每2秒自动识别';
+  // Auto classify every 2 seconds
+  vidInterval = setInterval(() => {
+    const canvas = document.getElementById('capture-canvas');
+    canvas.width = vid.videoWidth; canvas.height = vid.videoHeight;
+    canvas.getContext('2d').drawImage(vid, 0, 0);
+    canvas.toBlob(blob => {
+      const f = new File([blob], 'video_frame.jpg', { type: 'image/jpeg' });
+      singleFile = f; classifySingle(true);
+    }, 'image/jpeg', 0.8);
+  }, 2000);
+}
+
+function stopVideo() {
+  vidPlaying = false;
+  if (vidInterval) { clearInterval(vidInterval); vidInterval = null; }
+  document.getElementById('btn-vid-play').textContent = '▶ 播放';
+  document.getElementById('btn-vid-capture').disabled = true;
+  document.getElementById('vid-status').textContent = '';
+}
+
+function captureVideoFrame() {
+  const vid = pbox.querySelector('video');
+  if (!vid) return;
+  const canvas = document.getElementById('capture-canvas');
+  canvas.width = vid.videoWidth; canvas.height = vid.videoHeight;
+  canvas.getContext('2d').drawImage(vid, 0, 0);
+  canvas.toBlob(blob => {
+    const f = new File([blob], 'video_capture.jpg', { type: 'image/jpeg' });
+    singleFile = f; classifySingle();
+  }, 'image/jpeg', 0.9);
+}
+
+// ── Classification ──
+async function classifySingle(silent) {
+  if (!singleFile) { toast('请先选择图片', 'error'); return; }
+  const fd = new FormData(); fd.append('image', singleFile); fd.append('threshold', threshold);
+  try {
+    const r = await fetch('/api/classify', { method:'POST', body:fd });
+    const d = await r.json();
+    if (d.error) { if (!silent) toast(d.error, 'error'); return; }
+    showResults(d.results, d.below_threshold);
+    if (d.results.length > 0 && !d.below_threshold) {
+      lastTop1 = d.results[0].name;
+      document.getElementById('btn-advice').disabled = false;
+    }
+  } catch(e) { if (!silent) toast('网络错误', 'error'); }
+}
+
+async function classifyBatch() {
+  if (batchFiles.length === 0) return;
+  const fd = new FormData(); batchFiles.forEach(f => fd.append('images', f)); fd.append('threshold', threshold);
+  const bar = document.getElementById('batch-bar');
+  bar.style.display = 'block'; document.getElementById('batch-status').textContent = '处理中…';
+  document.getElementById('btn-batch-go').disabled = true;
+  try {
+    const r = await fetch('/api/classify-batch', { method:'POST', body:fd });
+    const d = await r.json();
+    document.getElementById('batch-fill').style.width = '100%';
+    document.getElementById('batch-status').textContent = `完成 ${d.results.length} 张`;
+    if (d.results.length > 0) showResults(d.results[0].results, false);
+  } catch(e) { toast('网络错误', 'error'); }
+  document.getElementById('btn-batch-go').disabled = false;
+}
+
+function showResults(results, below) {
+  if (!results || results.length === 0) {
+    document.getElementById('results-area').innerHTML = '<div class="text-muted text-center" style="padding:30px 0">未检测到害虫</div>';
+    return;
+  }
+  const medals = ['🥇','🥈','🥉'], cls = ['top1','top2','top3'];
+  let html = '';
+  if (below) html += '<div style="font-size:.82rem;color:var(--red);margin-bottom:6px">⚠ 置信度低于阈值，保留上次结果</div>';
+  results.forEach((r, i) => {
+    html += `<div class="result-card ${cls[i]}">
+      <span class="badge badge-${['gold','silver','bronze'][i]}">${i+1}</span>
+      <span class="name">${medals[i]} ${r.name}</span>
+      <span class="pct">${(r.confidence*100).toFixed(1)}%</span>
+      <div class="progress-bar" style="max-width:90px"><div class="fill" style="width:${(r.confidence*100).toFixed(0)}%"></div></div>
+    </div>`;
+  });
+  document.getElementById('results-area').innerHTML = html;
+}
+
+// ── Advice ──
+async function showAdvice() {
+  if (!lastTop1) return;
+  const r = await fetch('/api/advice/'+encodeURIComponent(lastTop1));
+  const d = await r.json();
+  const adv = d.advice;
+  document.getElementById('advice-title').textContent = '「'+lastTop1+'」防治建议';
+  const fields = [['🌿 危害症状','症状'],['💊 推荐药剂','推荐药剂'],['📅 防治时机','防治时机'],['⏱ 安全间隔期','安全间隔期'],['🐞 生物防治','生物防治'],['⚠ 免责声明','免责声明']];
+  document.getElementById('advice-content').innerHTML = `
+    <div style="text-align:center;margin-bottom:12px">
+      <span class="badge badge-${adv['危害等级']==='极高'?'extreme':adv['危害等级']==='高'?'high':adv['危害等级']==='中'?'medium':'low'}">
+        危害等级：${adv['危害等级']}
+      </span>
+    </div>
+    ${fields.map(([t,k]) => `<div class="card mb-8" style="padding:12px 14px"><div style="font-weight:700;color:var(--gold-dark);margin-bottom:3px">${t}</div><div style="color:var(--ink-soft);font-size:.88rem">${adv[k]||'暂无信息'}</div></div>`).join('')}`;
+  document.getElementById('advice-modal').style.display = 'flex';
+}
+</script>
+{% endblock %}

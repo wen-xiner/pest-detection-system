@@ -36,3 +36,12 @@ data/project_data.xlsx
 # pest_14classes 数据集图片（过大，不推送）
 pest_14classes/train/
 pest_14classes/val/
+
+# 第三方依赖（非项目内容，体积大，可由 package.json 还原）
+node_modules/
+
+# 本机工具权限配置（含本地路径）
+.claude/settings.local.json
+
+# 本地工作记录/缓存目录
+.workbuddy/

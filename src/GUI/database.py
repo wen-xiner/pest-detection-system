@@ -1,5 +1,6 @@
-"""SQLite database for pest recognition history."""
+"""SQLite database for pest recognition history and user accounts."""
 import csv
+import hashlib
 import json
 import os
 import sqlite3
@@ -30,6 +31,18 @@ def init_db():
         """)
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_timestamp ON history(timestamp DESC)
+        """)
+        # User accounts table
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_username ON users(username)
         """)
 
 
@@ -84,3 +97,43 @@ def export_csv(filepath: str, records: list):
         for r in records:
             w.writerow([r["id"], r["image_path"], r["top1_name"],
                         f"{r['top1_conf']:.4f}", r["top3_json"], r["timestamp"], r["source"]])
+
+
+# ── User account management ────────────────────────────────────────────
+
+def hash_password(password: str) -> str:
+    """Return SHA-256 hex digest of password."""
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+
+def create_user(username: str, password: str) -> bool:
+    """Create a new user. Returns True on success, False if username exists."""
+    pw_hash = hash_password(password)
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        with _connect() as conn:
+            conn.execute(
+                "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
+                (username, pw_hash, ts),
+            )
+        return True
+    except sqlite3.IntegrityError:
+        return False
+
+
+def get_user(username: str) -> Optional[sqlite3.Row]:
+    """Retrieve user by username. Returns None if not found."""
+    with _connect() as conn:
+        return conn.execute(
+            "SELECT * FROM users WHERE username = ?", (username,)
+        ).fetchone()
+
+
+def verify_user(username: str, password: str) -> Optional[sqlite3.Row]:
+    """Verify login credentials. Returns user row on success, None on failure."""
+    user = get_user(username)
+    if user is None:
+        return None
+    if user["password_hash"] != hash_password(password):
+        return None
+    return user

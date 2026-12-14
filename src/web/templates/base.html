@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}害虫识别系统{% endblock %} — 稻田晨光</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  {% if session.user %}
+  <!-- Top Navigation Bar -->
+  <nav class="topbar">
+    <span class="brand">🌾 害虫识别系统</span>
+    <div class="nav-links" style="display:flex;gap:10px">
+      <a href="{{ url_for('index') }}" class="{% if request.path == '/' %}active{% endif %}"
+         style="border:1px solid var(--border);border-radius:20px;padding:6px 16px">🔍 识别</a>
+      <a href="{{ url_for('history_page') }}" class="{% if request.path == '/history' %}active{% endif %}"
+         style="border:1px solid var(--border);border-radius:20px;padding:6px 16px">📊 历史分析</a>
+    </div>
+    <div class="spacer"></div>
+    <span class="user-badge">👤 {{ session.user }}</span>
+    <button class="btn btn-danger btn-sm" onclick="logout()">退出登录</button>
+  </nav>
+  {% endif %}
+
+  <!-- Main Content -->
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>
